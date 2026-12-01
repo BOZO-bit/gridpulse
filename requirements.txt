@@ -1,0 +1,6 @@
+duckdb>=2.0
+pyarrow>=22
+jsonschema[format-nongpl]>=4.23
+boto3>=1.35
+moto[s3]>=5.0
+pytest>=8

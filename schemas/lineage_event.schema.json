@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gridpulse:schema:lineage_event:1.0",
+  "title": "GridPulse lineage event",
+  "description": "The required fields of an OpenLineage RunEvent, taken from https://openlineage.io/spec/2-0-2/OpenLineage.json (BaseEvent: eventTime, producer, schemaURL; RunEvent: run, job; Run: runId; Job and Dataset: namespace, name).",
+  "type": "object",
+  "required": ["eventTime", "producer", "schemaURL", "eventType", "run", "job", "inputs", "outputs"],
+  "properties": {
+    "eventTime": {"type": "string", "format": "date-time"},
+    "producer": {"type": "string", "format": "uri"},
+    "schemaURL": {"type": "string", "format": "uri"},
+    "eventType": {"enum": ["START", "RUNNING", "COMPLETE", "ABORT", "FAIL", "OTHER"]},
+    "run": {
+      "type": "object",
+      "required": ["runId"],
+      "properties": {"runId": {"type": "string", "format": "uuid"}}
+    },
+    "job": {"$ref": "#/$defs/named"},
+    "inputs": {"type": "array", "items": {"$ref": "#/$defs/named"}},
+    "outputs": {"type": "array", "items": {"$ref": "#/$defs/named"}}
+  },
+  "$defs": {
+    "named": {
+      "type": "object",
+      "required": ["namespace", "name"],
+      "properties": {"namespace": {"type": "string", "minLength": 1}, "name": {"type": "string", "minLength": 1}}
+    }
+  }
+}
