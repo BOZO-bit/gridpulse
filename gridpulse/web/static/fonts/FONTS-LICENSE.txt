@@ -1,0 +1,3 @@
+Public Sans (https://github.com/uswds/public-sans) and IBM Plex Mono (https://github.com/IBM/plex)
+are both licensed under the SIL Open Font License 1.1: https://openfontlicense.org
+Latin subsets downloaded from Google Fonts so the dashboard works offline.

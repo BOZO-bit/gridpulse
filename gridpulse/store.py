@@ -30,9 +30,11 @@ class LocalStore:
         return self._path(key).is_file()
 
     def list(self, prefix: str = "") -> list[str]:
-        if not self.root.exists():
+        # walk only the folder the prefix points into, not the whole store (keeps big stores fast)
+        start = self._path(prefix.rsplit("/", 1)[0]) if "/" in prefix else self.root
+        if not start.is_dir():
             return []
-        keys = (p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file())
+        keys = (p.relative_to(self.root).as_posix() for p in start.rglob("*") if p.is_file())
         return sorted(k for k in keys if k.startswith(prefix))
 
 

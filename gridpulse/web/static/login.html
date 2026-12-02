@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · GridPulse</title>
+<link rel="preload" href="/static/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+  <main class="login">
+    <div class="login__card">
+      <div class="login__brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 13h5l2.5-6 4 11 2.5-5H22"/></svg>GridPulse</div>
+      <div>
+        <h1>Sign in</h1>
+        <p class="note">Weather data pipeline dashboard. Runs on this computer only.</p>
+      </div>
+      <form id="login" autocomplete="on">
+        <label class="field">Username<input name="user" autocomplete="username" required autofocus></label>
+        <label class="field">Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <p class="login__error" id="err" role="alert" hidden></p>
+        <button type="submit" class="btn btn--primary">Sign in</button>
+      </form>
+    </div>
+  </main>
+<script>
+document.getElementById('login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target), err = document.getElementById('err');
+  err.hidden = true;
+  const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({user: f.get('user'), password: f.get('password')})});
+  if (r.ok) { location.href = '/'; return; }
+  err.textContent = (await r.json()).detail || 'Sign-in failed';
+  err.hidden = false;
+});
+</script>
+</body>
+</html>

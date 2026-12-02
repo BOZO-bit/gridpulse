@@ -25,8 +25,23 @@ python -m gridpulse promote-stations --profile onprem         # load reference/s
 python -m gridpulse run --profile onprem --day 2026-11-01 --days 7
 python -m gridpulse conform --profile onprem                  # governance check
 python -m gridpulse parity --day 2026-11-01 --days 3          # on-prem vs S3 (emulated with moto)
-python -m pytest -q                                           # 16 tests
+python -m pytest -q                                           # 26 tests
 ```
+
+## Dashboard
+
+A login-protected web dashboard (FastAPI + plain HTML/JS, no outside chart libraries) that runs only on your computer.
+
+```bash
+python -m gridpulse set-login            # choose a user name's password (typing is hidden)
+python -m gridpulse dashboard            # then open http://127.0.0.1:8050
+```
+
+It opens on **Run analysis**: pick a From and To date (anywhere from 1940 to yesterday, up to 3 years per run) or a quick range (last week, 30 days, year). The run happens in the background with a progress bar; when it finishes, the dashboard opens on **Weather** for exactly those dates. The other views are **Data quality** (all 12 checks per day, quarantined days) and **Lineage & audit** (audit log and OpenLineage events). The signed-in user is written to the audit log.
+
+Long ranges are fetched with one API request per site per year of data (`ingest.range_fetcher`), not one per day: a year for 4 sites is 4 requests. Open-Meteo counts a request covering more than 2 weeks as several calls, so a year costs roughly 100 counted calls against the free limit of 10,000 a day. Measured on this laptop: one year of live data (35,040 hourly readings) fetched, checked and stored in 42 seconds.
+
+Security: the server listens on 127.0.0.1 only. The password is stored only as a salted PBKDF2-SHA256 hash in `data/dashboard_account.json` (ignored by git). Sessions are random tokens held in memory, sent as an HttpOnly, SameSite=Strict cookie, and expire after 8 hours or when the server restarts. Every `/api` route except login returns 401 without a session. This is a single-user local tool, not hardened for the internet (no HTTPS, no rate limiting).
 
 Data lands in `data/onprem/`. Query it with SQL:
 
@@ -38,7 +53,7 @@ select * from 'data/onprem/serving/daily_summary/*/*.parquet' order by day, stat
 ## Data flow
 
 ```
-Open-Meteo archive API ──► raw/weather/date=D/station=S.json      (exactly as received)
+Open-Meteo archive API ──► raw/weather/date=D/station=S.json      (as received; for ranges, that day's slice)
                                    │
                                    ▼  parse, standardise units (km/h → m/s), UTC
                             quality checks (SQL)
@@ -67,6 +82,8 @@ quality/weather/date=D/report.json
 - Sample serving rows for 1 Nov 2026: Worcester −0.1 to 13.9 °C, mean wind 2.18 m/s; Pittsfield −0.7 to 13.1 °C, mean wind 1.78 m/s.
 
 ## Known behaviour and limits
+
+- **Raw files from a range run are a one-day slice of a longer response.** The command line (`run`) stores each API response byte for byte. The dashboard asks for a whole range per site and stores, for each day, the same JSON with the hourly arrays cut to that day; every other field is unchanged.
 
 - **Re-fetching the same day logs raw-data mutations.** Every Open-Meteo response carries a `generationtime_ms` field that changes on each call, so the raw bytes really differ and the audit log records it. The clean and serving layers produce no mutation events, which shows the weather values themselves did not change.
 - Silent overwrites are caught only for objects that already have a mutation history; the first overwrite of an object made outside the pipeline is not detected. Fix: record a hash per object in the lineage output facets.

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GridPulse</title>
+<link rel="preload" href="/static/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="Views">
+    <a class="rail__mark" href="#run" aria-label="GridPulse home" title="GridPulse">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 13h5l2.5-6 4 11 2.5-5H22"/></svg>
+    </a>
+    <a class="rail__item" href="#run" data-view="run" aria-label="Run analysis" title="Run analysis">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.5v9l7-4.5z"/></svg><span>Run</span></a>
+    <a class="rail__item" href="#weather" data-view="weather" aria-label="Weather" title="Weather">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 12.5l3.5-4 3 2.5 5.5-7"/><path d="M1.5 14.5h13"/></svg><span>Weather</span></a>
+    <a class="rail__item" href="#quality" data-view="quality" aria-label="Data quality" title="Data quality">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l5.5 2v4.2c0 3.3-2.4 5.7-5.5 6.8-3.1-1.1-5.5-3.5-5.5-6.8V3.5z"/><path d="M5.5 8l1.8 1.8L10.8 6"/></svg><span>Quality</span></a>
+    <a class="rail__item" href="#lineage" data-view="lineage" aria-label="Lineage and audit" title="Lineage and audit">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="3.5" r="1.8"/><circle cx="4" cy="12.5" r="1.8"/><circle cx="12" cy="8" r="1.8"/><path d="M4 5.3v5.4M5.6 4.4c3 .6 4.5 1.6 4.8 2.6"/></svg><span>Lineage</span></a>
+    <div class="rail__foot">
+      <span class="rail__who" id="who" title="Signed in"></span>
+      <button class="rail__item rail__out" id="logout" type="button" aria-label="Sign out" title="Sign out">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 2.5h-3v11h3M10 5l3 3-3 3M13 8H6"/></svg><span>Sign out</span></button>
+    </div>
+  </nav>
+
+  <main class="canvas">
+    <section class="status" id="status" aria-label="Pipeline status"></section>
+
+    <!-- 1 · Run analysis -->
+    <section class="view" id="view-run" hidden>
+      <header class="head">
+        <div><h1>Run analysis</h1><p class="sub" id="run-sub">Fetch past days for the 4 Massachusetts sites, check every day, store what passes.</p></div>
+      </header>
+      <div class="row row--even">
+        <form class="card" id="runform">
+          <h2 class="card__title">Date range</h2>
+          <div class="pair">
+            <label class="field">From <input type="date" name="start" min="1940-01-01" required></label>
+            <label class="field">To <input type="date" name="end" min="1940-01-01" required></label>
+          </div>
+          <div class="tabs" role="group" aria-label="Quick ranges">
+            <button type="button" class="tab" data-span="7">Last week</button>
+            <button type="button" class="tab" data-span="30">Last 30 days</button>
+            <button type="button" class="tab" data-span="365">Last year</button>
+          </div>
+          <p class="note num" id="span"></p>
+          <div class="actions"><button class="btn btn--primary" type="submit" id="runbtn">Run analysis</button>
+            <span class="note">Any dates from 1 Jan 1940 to yesterday · max 3 years at a time</span></div>
+        </form>
+        <div class="card" aria-live="polite">
+          <h2 class="card__title">Progress</h2>
+          <div class="track" id="bar" hidden><i></i></div>
+          <ul class="lines" id="runout"><li class="note">No run started in this session.</li></ul>
+        </div>
+      </div>
+      <div class="row row--even">
+        <div class="card"><h2 class="card__title">Sites</h2><div class="frame"><table id="stations"></table></div></div>
+        <div class="card"><h2 class="card__title">Stored data</h2><dl class="kv" id="coverage"></dl></div>
+      </div>
+    </section>
+
+    <!-- 2 · Weather -->
+    <section class="view" id="view-weather" hidden>
+      <header class="head">
+        <div><h1>Weather</h1><p class="sub" id="finding"></p></div>
+        <div class="range">
+          <label class="field field--inline">From <input type="date" id="from"></label>
+          <label class="field field--inline">To <input type="date" id="to"></label>
+        </div>
+      </header>
+      <div class="tabs tabs--rule" role="tablist" aria-label="Measure" id="metrics"></div>
+      <div class="card">
+        <div class="sites" role="tablist" aria-label="Site" id="sites"></div>
+        <div class="chart" id="chart"></div>
+        <p class="note">Daily values from the serving layer. Sites are approximate city centres, not points on power lines. Hover a day for its value.</p>
+      </div>
+      <div class="card">
+        <h2 class="card__title" id="table-title">Daily summary</h2>
+        <div class="frame frame--tall"><table id="summary"></table></div>
+      </div>
+    </section>
+
+    <!-- 3 · Data quality -->
+    <section class="view" id="view-quality" hidden>
+      <header class="head"><div><h1>Data quality</h1><p class="sub" id="q-sub"></p></div></header>
+      <div class="card">
+        <div class="card__head"><h2 class="card__title">Quality gate, day by day</h2><div class="legend" id="gate-legend"></div></div>
+        <div class="gate" id="gate"></div>
+        <div id="quarantine"></div>
+      </div>
+      <div class="card"><h2 class="card__title">The 12 checks</h2><div class="frame"><table id="checks"></table></div></div>
+    </section>
+
+    <!-- 4 · Lineage & audit -->
+    <section class="view" id="view-lineage" hidden>
+      <header class="head"><div><h1>Lineage &amp; audit</h1><p class="sub" id="l-sub"></p></div></header>
+      <div class="row row--wide-right">
+        <div class="card"><h2 class="card__title">Audit log</h2><ol class="feed frame frame--tall" id="audit"></ol></div>
+        <div class="card">
+          <div class="card__head"><h2 class="card__title">Lineage events</h2><div class="tabs" role="group" aria-label="Step" id="jobs"></div></div>
+          <div class="frame frame--tall"><table id="lineage"></table></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="tip" id="tip" role="status" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
