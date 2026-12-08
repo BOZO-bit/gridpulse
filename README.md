@@ -4,6 +4,10 @@ A small data pipeline that pulls hourly weather for four sample sites in Massach
 
 The weather fields (air temperature, wind speed, wind direction, solar radiation) are the conditions that affect how much current an overhead power line can safely carry. **The sites are approximate city centres, not points on real power lines.**
 
+![GridPulse dashboard, Weather view: daily maximum temperature for four Massachusetts sites, 1 Nov to 6 Dec 2026, with a 13-day stretch of no stored data shown as a labelled band](docs/dashboard-weather.png)
+
+*The local dashboard's Weather view (live Open-Meteo data, 1 Nov to 6 Dec 2026). See [Dashboard](#dashboard) to run it.*
+
 ## What it shows
 
 | Area | Where |
