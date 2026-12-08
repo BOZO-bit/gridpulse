@@ -1,8 +1,9 @@
 // GridPulse dashboard: plain JavaScript, no outside libraries. All data comes from the local /api.
 const $ = (s) => document.querySelector(s);
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+// Inter's tabular figures widen the plain hyphen: dates get a non-breaking hyphen, negative numbers a true minus sign
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])).replace(/(\d)-(?=\d)/g, '$1\u2011').replace(/(^|[^\w\u2011])-(?=\d)/g, '$1\u2212');
 const DAY = 864e5;
-const fmt = (v, d = 1) => (v == null || Number.isNaN(v) ? '—' : (+v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}));
+const fmt = (v, d = 1) => (v == null || Number.isNaN(v) ? '—' : (+v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}).replace(/^-/, '−'));
 const int = (v) => (+v).toLocaleString('en-US');
 const stamp = (t) => { const d = new Date(t); return isoLocal(d) + ' ' + d.toTimeString().slice(0, 8); };
 const isoLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -219,19 +220,36 @@ function lineChart(rows, sites, m, dec) {
   const vals = rows.map((r) => r[m.key]);
   const ticks = niceTicks(m.zero ? Math.min(0, ...vals) : Math.min(...vals), Math.max(...vals), 4);
   const lo = ticks[0], hi = ticks[ticks.length - 1];
-  const t0 = Date.parse(days[0]), span = Date.parse(days[days.length - 1]) - t0;
-  const x = (d) => L + (span ? (Date.parse(d) - t0) / span * (W - L - R) : (W - L - R) / 2);
+  // time scale: one unit per day, but a stretch with no stored days is capped, so it can't swallow the chart
+  const cap = Math.max(2, Math.round(days.length * 0.06)), pos = new Map(), gaps = [];
+  let u = 0;
+  days.forEach((d, i) => {
+    if (i) { const miss = Math.round((Date.parse(d) - Date.parse(days[i - 1])) / DAY) - 1;
+      if (miss > 0) { const w = Math.min(miss, cap); gaps.push({a: u, b: u + w + 1, miss, from: days[i - 1], to: d}); u += w; }
+      u += 1; }
+    pos.set(d, u);
+  });
+  const x = (d) => L + (u ? pos.get(d) / u * (W - L - R) : (W - L - R) / 2);
+  const ux = (v) => L + v / u * (W - L - R);
   const y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
   geom = {x, y, days, L, R, W, H, T, B};
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(m.label)} per day, ${esc(names[state.site])} highlighted against the other sites">`;
+  s += gaps.filter((g) => g.miss >= 3).map((g) => { const x1 = ux(g.a) + 6, x2 = ux(g.b) - 6, mid = (x1 + x2) / 2;
+    return `<rect class="gap" x="${x1}" y="${T}" width="${Math.max(0, x2 - x1)}" height="${H - T - B}"/>` +
+      (x2 - x1 > 54 ? `<text class="gap-label" x="${mid}" y="${T + (H - T - B) / 2 - 2}" text-anchor="middle">no data</text><text class="gap-label" x="${mid}" y="${T + (H - T - B) / 2 + 12}" text-anchor="middle">${int(g.miss)} days</text>` : '') +
+      `<title>No stored data, ${esc(g.miss)} days between ${esc(g.from)} and ${esc(g.to)}</title>`; }).join('');
   s += ticks.map((t, i) => `<line class="${i ? 'gridline' : 'baseline'}" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${fmt(t, Number.isInteger(t) ? 0 : 1)}</text>`).join('');
   s += xLabels(days, x, H - B + 18, L, W - R);
   const path = (site) => {
     const pts = rows.filter((r) => r.station_id === site);
     return pts.map((p, i) => (i && Date.parse(p.day) - Date.parse(pts[i - 1].day) <= DAY ? 'L' : 'M') + x(p.day).toFixed(1) + ' ' + y(p[m.key]).toFixed(1)).join(' ');
   };
-  s += sites.filter((st) => st !== state.site).map((st) => `<path class="ctx" d="${path(st)}"/>`).join('');
-  s += `<path class="main" d="${path(state.site)}"/>`;
+  // a day with no stored neighbour on either side has no line through it: draw it as a dot
+  const lone = (site, cls) => { const pts = rows.filter((r) => r.station_id === site);
+    return pts.filter((p, i) => !(i && Date.parse(p.day) - Date.parse(pts[i - 1].day) <= DAY) && !(i < pts.length - 1 && Date.parse(pts[i + 1].day) - Date.parse(p.day) <= DAY))
+      .map((p) => `<circle class="${cls}" cx="${x(p.day).toFixed(1)}" cy="${y(p[m.key]).toFixed(1)}" r="${cls === 'main-dot' ? 3.5 : 2.5}"/>`).join(''); };
+  s += sites.filter((st) => st !== state.site).map((st) => `<path class="ctx" d="${path(st)}"/>` + lone(st, 'ctx-dot')).join('');
+  s += `<path class="main" d="${path(state.site)}"/>` + lone(state.site, 'main-dot');
   // annotate the selected site's extreme for the range
   const mine = rows.filter((r) => r.station_id === state.site);
   if (mine.length > 1) {
@@ -246,24 +264,20 @@ function lineChart(rows, sites, m, dec) {
 }
 
 function xLabels(days, x, ty, left, right) {
-  const first = new Date(days[0] + 'T00:00'), last = new Date(days[days.length - 1] + 'T00:00');
-  const spanDays = (last - first) / DAY;
+  const spanDays = (Date.parse(days[days.length - 1]) - Date.parse(days[0])) / DAY;
   let marks = [];
-  if (spanDays > 75) {  // month starts, on one step all the way
-    const months = (last.getFullYear() - first.getFullYear()) * 12 + last.getMonth() - first.getMonth();
-    const step = Math.max(1, Math.ceil(months / 7));
-    const d = new Date(first.getFullYear(), first.getMonth() + (first.getDate() > 1 ? 1 : 0), 1);
-    for (let i = 0; d <= last; i++, d.setMonth(d.getMonth() + 1)) {
-      if (i % step) continue;
-      const iso = isoLocal(d);
-      marks.push([iso, d.toLocaleString('en-US', {month: 'short'}) + (d.getMonth() === 0 || !marks.length ? ' ' + d.getFullYear() : '')]);
-    }
-  } else {
-    const step = Math.max(1, Math.ceil((spanDays + 1) / 7));
-    for (let i = 0; i <= spanDays; i += step) marks.push([days[0] && isoLocal(new Date(first.getTime() + i * DAY)), '']);
-    marks = marks.map(([d]) => [d, d.slice(5)]);
+  if (spanDays > 75) {  // first stored day of each month, every n-th month
+    const firsts = days.filter((d, i) => !i || d.slice(0, 7) !== days[i - 1].slice(0, 7));
+    const step = Math.max(1, Math.ceil(firsts.length / 8));
+    marks = firsts.filter((_, i) => !(i % step)).map((d, i) => { const dt = new Date(d + 'T00:00');
+      return [d, dt.toLocaleString('en-US', {month: 'short'}) + (dt.getMonth() === 0 || !i ? ' ' + dt.getFullYear() : '')]; });
+  } else {  // the first day after each break, plus evenly spaced days
+    const step = Math.max(1, Math.ceil(days.length / 8));
+    const starts = new Set(days.filter((d, i) => !i || Date.parse(d) - Date.parse(days[i - 1]) > DAY));
+    marks = days.filter((d, i) => starts.has(d) || !(i % step)).map((d) => [d, d.slice(5)]);
   }
-  return marks.map(([d, l]) => { const px = x(d); if (px < left - 1 || px > right + 1) return '';
+  let lastPx = -Infinity;  // drop a label that would touch the previous one
+  return marks.map(([d, l]) => { const px = x(d); if (px - lastPx < 56) return ''; lastPx = px;
     return `<text x="${px}" y="${ty}" text-anchor="${px < left + 30 ? 'start' : px > right - 30 ? 'end' : 'middle'}">${esc(l)}</text>`; }).join('');
 }
 
@@ -297,7 +311,7 @@ async function loadQuality() {
     (q.quarantined.length ? `. <b class="num">${int(q.quarantined.length)}</b> quarantined.` : '. Nothing was quarantined.');
 
   // the gate strip: weeks across, Monday to Sunday down
-  const legend = [['Passed', '#2c4a6e', n - warnDays - q.quarantined.length]];
+  const legend = [['Passed', 'var(--pass)',n - warnDays - q.quarantined.length]];
   if (warnDays) legend.push(['Passed with a warning', 'var(--warning)', warnDays]);
   if (q.quarantined.length) legend.push(['Quarantined', 'var(--negative)', q.quarantined.length]);
   $('#gate-legend').innerHTML = legend.map(([l, c, k]) => `<span><i style="background:${c}"></i>${l} <span class="num">${int(k)}</span></span>`).join('');
@@ -306,7 +320,7 @@ async function loadQuality() {
   $('#gate').onmousemove = (e) => {
     const c = e.target.closest('.day'); if (!c) { hideTip(); return; }
     const r = byDay.get(c.dataset.day), bad = r.results.filter((x) => !x.passed).map((x) => sentence(x.check));
-    showTip(`<span class="num">${r.day}</span> · ${r.passed ? 'passed' : 'quarantined'}${bad.length ? ' · failed ' + esc(bad.join(', ')) : ''}`, e.clientX, e.clientY);
+    showTip(`<span class="num">${esc(r.day)}</span> · ${r.passed ? 'passed' : 'quarantined'}${bad.length ? ' · failed ' + esc(bad.join(', ')) : ''}`, e.clientX, e.clientY);
   };
   $('#gate').onmouseleave = hideTip;
 
@@ -366,7 +380,7 @@ async function loadLineage() {
     if (e.event_type === 'pipeline_run') what = statusPill(d.status) + (d.failed_checks?.length ? `<span class="note">failed ${esc(d.failed_checks.map(sentence).join(', '))}</span>` : '');
     else if (e.event_type === 'reference_data_change') what = `<span class="note">added ${esc((d.added || []).join(', ') || 'none')} · removed ${esc((d.removed || []).join(', ') || 'none')} · changed ${esc((d.changed || []).join(', ') || 'none')}</span>`;
     else if (e.event_type === 'data_mutation') what = `<span class="note">sha256 <code>${esc(d.before_sha256?.slice(0, 10))}</code> → <code>${esc(d.after_sha256?.slice(0, 10))}</code></span>`;
-    return `<li><div class="what"><b>${esc(sentence(e.event_type))}</b><code>${esc(e.target)}</code></div><div class="what">${what}</div><div class="meta"><span class="num">${stamp(e.event_time)}</span> · by ${esc(e.actor)}</div></li>`;
+    return `<li><div class="what"><b>${esc(sentence(e.event_type))}</b><code>${esc(e.target).replace(/\//g, '/<wbr>')}</code></div><div class="what">${what}</div><div class="meta"><span class="num">${stamp(e.event_time)}</span> · by ${esc(e.actor)}</div></li>`;
   }).join('') || '<li class="note">No audit events yet.</li>';
   const jobs = [...new Set(lineage.map((e) => e.job))].sort();
   $('#jobs').innerHTML = ['', ...jobs].map((j) => `<button class="tab" type="button" data-job="${esc(j)}" aria-pressed="${j === ''}">${j ? esc(JOB(j)) : 'All steps'}</button>`).join('');
@@ -379,9 +393,10 @@ function drawLineage(job) {
   const rows = lineage.filter((e) => !job || e.job === job);
   const cls = {COMPLETE: 'pill--ok', FAIL: 'pill--bad', START: 'pill--neutral'};
   const short = (n) => n.replace(/^.*\/(?=[^/]+$)/, (p) => p.length > 30 ? '…/' : p);
+  const path = (n) => esc(short(n)).replace(/\//g, '/<wbr>');
   $('#lineage').innerHTML = '<thead><tr><th>Time</th><th>Event</th><th>Step</th><th>Read</th><th>Wrote</th></tr></thead><tbody>' +
     rows.map((e) => `<tr><td class="num">${stamp(e.time)}</td><td><span class="pill ${cls[e.type] || 'pill--warn'}">${esc(e.type.toLowerCase())}</span></td><td class="id">${esc(JOB(e.job))}</td>` +
-      `<td>${e.inputs.map((i) => `<code title="${esc(i)}">${esc(short(i))}</code>`).join(' ') || '—'}</td><td>${e.outputs.map((o) => `<code title="${esc(o)}">${esc(short(o))}</code>`).join(' ') || '—'}</td></tr>`).join('') + '</tbody>';
+      `<td>${e.inputs.map((i) => `<code title="${esc(i)}">${path(i)}</code>`).join(' ') || '—'}</td><td>${e.outputs.map((o) => `<code title="${esc(o)}">${path(o)}</code>`).join(' ') || '—'}</td></tr>`).join('') + '</tbody>';
 }
 
 /* ---------- start ---------- */
